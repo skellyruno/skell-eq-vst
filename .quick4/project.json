@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "repository": "skellyruno/skell-eq-vst",
+  "quick4_commit": "e805e0724ac71ddf58d048eaf4817a8f5660dc99",
+  "inspected_commit": "07089a613e06a24e0ef5ea3491e945601cbb45e5",
+  "inspected_cmake_blob": "a77e253ada6ce91ed305e8c5b683e220f18f24bf",
+  "mode": "adapter-needed",
+  "profile": null,
+  "target": null,
+  "option": null,
+  "juce_tag": "8.0.12",
+  "verification": "preflight-only; native renderer and exact-revision checks required"
+}
