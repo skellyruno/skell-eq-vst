@@ -23,12 +23,18 @@ public:
  void getStateInformation(juce::MemoryBlock&) override;void setStateInformation(const void*,int) override;
  static juce::AudioProcessorValueTreeState::ParameterLayout makeParameters();
  juce::AudioProcessorValueTreeState state{*this,nullptr,"PARAMETERS",makeParameters()};
- std::array<SkellyDSP::BandConfig,8> bands() const;
+ std::array<SkellyDSP::BandConfig,8> bands() const noexcept;
  std::atomic<float> peaks[2]{{0},{0}}, rms[2]{{0},{0}};
  SkellyDSP::Analyzer analyzer;
  double sampleRateHz() const {return getSampleRate()>0?getSampleRate():44100.0;}
  void storeSnapshot(int slot);void loadSnapshot(int slot);
 private:
+ // APVTS parameter objects outlive state-tree replacements. Bind the raw
+ // atomics once; callbacks must not rebuild String IDs or look them up.
+ using RawParam = const std::atomic<float>*;
+ struct BandParams { RawParam enabled, solo, type, channel, freq, gain, q; };
+ std::array<BandParams,8> bandParams{};
+ RawParam slopeParam{}, stereoParam{}, phaseParam{}, outputGainParam{}, analyzeParam{};
  class DesignerThread;
  struct Stage;
  void handleAsyncUpdate() override;

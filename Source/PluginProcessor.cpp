@@ -74,6 +74,19 @@ SkellyEQAudioProcessor::SkellyEQAudioProcessor()
     : AudioProcessor(BusesProperties().withInput("Input", juce::AudioChannelSet::stereo(), true)
                                       .withOutput("Output", juce::AudioChannelSet::stereo(), true))
 {
+    for (int band=0; band<8; ++band)
+    {
+        const auto bind = [this,band](const char* suffix) {
+            return state.getRawParameterValue(id(band,suffix));
+        };
+        bandParams[(size_t)band] = {bind("enabled"), bind("solo"), bind("type"),
+                                  bind("channel"), bind("freq"), bind("gain"), bind("q")};
+    }
+    slopeParam=state.getRawParameterValue("slope");
+    stereoParam=state.getRawParameterValue("stereoMode");
+    phaseParam=state.getRawParameterValue("phaseMode");
+    outputGainParam=state.getRawParameterValue("outputGain");
+    analyzeParam=state.getRawParameterValue("analyzeMode");
     linearEngine=std::make_unique<StereoLinearFIR>();
     state.addParameterListener("phaseMode",this);
     SkellyTrace::checkpoint("processor: constructor EXIT");
@@ -95,7 +108,18 @@ juce::AudioProcessorValueTreeState::ParameterLayout SkellyEQAudioProcessor::make
  c("phaseMode","Phase Mode",{"Linear","Min Phase","Zero Latency"},1);c("slope","Cut Slope",{"12","24","36","48"},3);c("stereoMode","Stereo Mode",{"L/R","M/S"},0);f("outputGain","Output Gain",-18,18,0);c("analyzeMode","Analyzer Mode",{"Off","Pre","Post","On"},3);f("analyzeAmount","Analyzer Amount",0,100,100);c("graphRange","Graph Range",{"6","12","18","30"},2);
  return {p.begin(),p.end()};
 }
-std::array<BandConfig,8> SkellyEQAudioProcessor::bands() const {std::array<BandConfig,8> a;for(int i=0;i<8;++i){auto val=[&](const char* s){return state.getRawParameterValue(id(i,s))->load();};a[i]={val("enabled")>.5f,val("solo")>.5f,(int)val("type"),(int)val("channel"),val("freq"),val("gain"),val("q")};}return a;}
+std::array<BandConfig,8> SkellyEQAudioProcessor::bands() const noexcept
+{
+    std::array<BandConfig,8> result{};
+    const auto read = [](RawParam param) { return param->load(std::memory_order_relaxed); };
+    for (size_t i=0; i<result.size(); ++i)
+    {
+        const auto& p=bandParams[i];
+        result[i]={read(p.enabled)>.5f, read(p.solo)>.5f, (int)read(p.type),
+                   (int)read(p.channel), read(p.freq), read(p.gain), read(p.q)};
+    }
+    return result;
+}
 // The worker owns all expensive 8192-point magnitude design + FIR FFT setup.
 // It polls APVTS atomics and publishes a complete kernel via a lock-free,
 // one-producer/one-consumer hand-off. Neither the worker nor the audio thread
@@ -271,9 +295,9 @@ void SkellyEQAudioProcessor::processBlock(juce::AudioBuffer<float>& audio,juce::
         audio.clear(channel,0,n);
 
     const auto all=bands();
-    const int slope=1+(int)state.getRawParameterValue("slope")->load();
-    const int requestedMode=(int)state.getRawParameterValue("stereoMode")->load();
-    const int phase=(int)state.getRawParameterValue("phaseMode")->load();
+    const int slope=1+(int)slopeParam->load(std::memory_order_relaxed);
+    const int requestedMode=(int)stereoParam->load(std::memory_order_relaxed);
+    const int phase=(int)phaseParam->load(std::memory_order_relaxed);
     if (phase!=observedPhase.exchange(phase,std::memory_order_acq_rel)) triggerAsyncUpdate();
     // Prevent replay of old FIR samples after minimum-phase playback.
     // This reset touches only audio-thread-owned signal history.
@@ -400,9 +424,9 @@ void SkellyEQAudioProcessor::processBlock(juce::AudioBuffer<float>& audio,juce::
     lastSlope=slope;
 
     const float target=juce::Decibels::decibelsToGain(
-        state.getRawParameterValue("outputGain")->load());
+        outputGainParam->load(std::memory_order_relaxed));
     outputSmooth.setTargetValue(target);
-    const int analysis=(int)state.getRawParameterValue("analyzeMode")->load();
+    const int analysis=(int)analyzeParam->load(std::memory_order_relaxed);
     float peak[2]{0.f,0.f};
     double sum[2]{0.0,0.0};
     auto* left=audio.getWritePointer(0);

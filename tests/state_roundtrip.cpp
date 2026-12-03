@@ -70,6 +70,23 @@ namespace
         return countChildren(root, juce::Identifier("PARAM"));
     }
 
+    void verifyCachedBands(const SkellyEQAudioProcessor& processor)
+    {
+        const auto bands = processor.bands();
+        for (size_t i=0; i<bands.size(); ++i)
+        {
+            const auto prefix = "b" + juce::String((int)i + 1) + "_";
+            const auto& band = bands[i];
+            require(band.enabled == (currentValue(processor, prefix+"enabled") > .5f), "enabled binding");
+            require(band.solo == (currentValue(processor, prefix+"solo") > .5f), "solo binding");
+            require(band.type == (int)currentValue(processor, prefix+"type"), "type binding");
+            require(band.channel == (int)currentValue(processor, prefix+"channel"), "channel binding");
+            require(band.freq == currentValue(processor, prefix+"freq"), "frequency binding");
+            require(band.gain == currentValue(processor, prefix+"gain"), "gain binding");
+            require(band.q == currentValue(processor, prefix+"q"), "Q binding");
+        }
+    }
+
     void verifySnapshotContainsOnlyFlatParameters(const juce::ValueTree& snapshot,
                                                   int expectedParameterCount)
     {
@@ -105,6 +122,10 @@ int main()
     setActual(source, "stereoMode", 1.0f);
     setActual(source, "outputGain", -3.0f);
     setActual(source, "analyzeMode", 2.0f);
+    setActual(source, "b8_solo", 1.0f);
+    setActual(source, "b8_type", 7.0f);
+    setActual(source, "b8_channel", 4.0f);
+    verifyCachedBands(source);
     source.storeSnapshot(0);
 
     // Snapshot B: prove the second slot is independent of the first.
@@ -140,6 +161,7 @@ int main()
     expectNear(currentValue(restored, "stereoMode"), 0.0f, 0.01f,
                "current state restores the live stereo mode");
 
+    verifyCachedBands(restored);
     auto restoredTree = restored.state.copyState();
     const auto snapshotA = findSnapshot(restoredTree, "snapshotA");
     const auto snapshotB = findSnapshot(restoredTree, "snapshotB");
@@ -159,6 +181,7 @@ int main()
 
     // Exercise the actual editor-facing load path, including host notifications.
     restored.loadSnapshot(0);
+    verifyCachedBands(restored);
     expectNear(currentValue(restored, "b1_freq"), 1234.0f, 0.1f,
                "loading A restores A frequency");
     expectNear(currentValue(restored, "b1_gain"), 6.5f, 0.02f,
@@ -166,6 +189,7 @@ int main()
     expectNear(currentValue(restored, "phaseMode"), 0.0f, 0.01f,
                "loading A restores A phase mode");
     restored.loadSnapshot(1);
+    verifyCachedBands(restored);
     expectNear(currentValue(restored, "b1_freq"), 9999.0f, 0.1f,
                "loading B restores B frequency");
     expectNear(currentValue(restored, "b1_gain"), -7.25f, 0.02f,
