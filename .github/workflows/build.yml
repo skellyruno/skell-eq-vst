@@ -12,6 +12,7 @@ on:
       - main
       - release/eq-safe-windows-vst3-preview-validation-20261118
       - fix/eq-release-workflow-duplicate-tail-20261118
+      - fix/eq-installer-reparse-json-hardening-20261119
     types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
@@ -42,6 +43,9 @@ jobs:
 
       - name: Validate release source and stable program name
         run: python scripts/check_release_source.py
+
+      - name: Verify real-time parameter cache
+        run: python scripts/check_realtime_parameter_reads.py
 
       - name: Validate V2.7 compact UI and safety checks
         run: python scripts/check_v27.py
@@ -244,6 +248,7 @@ jobs:
         run: pwsh -NoProfile -File release/Test-Install-SkellyEQ.ps1 -PackageRoot release-package
 
       - uses: actions/upload-artifact@v6
+        if: ${{ github.event.repository.private == true }}
         with:
           retention-days: 14
           name: SkellyEQ-V2.7-Windows-VST3
